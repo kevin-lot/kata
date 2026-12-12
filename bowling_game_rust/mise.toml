@@ -1,8 +1,9 @@
 [tools]
-rust = "1.95.0"
+rust = { components = "clippy,rustfmt", profile = "minimal", version = "1.100.1" }
 "cargo:cargo-watch" = "latest"
 
 [tasks]
+check = ["cargo fmt --check", "cargo clippy --all-targets --locked -- --deny warnings", "cargo test --locked"]
 fix = ["cargo fix", "cargo fmt", "cargo clippy"]
 run = "cargo run"
 test = "cargo test"
