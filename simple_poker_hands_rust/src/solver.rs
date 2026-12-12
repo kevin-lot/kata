@@ -11,24 +11,42 @@ use crate::poker::StraightFlush;
 use crate::poker::ThreeOfAKind;
 use crate::poker::TwoPair;
 
-trait SameCardFinder {
-    fn find_same_card(&self, number: usize) -> Option<Vec<Card>>;
+/// All the ranks, in the order of the game: a straight is five ranks in a row.
+const STRENGTHS: [CardStrength; 13] = [
+    CardStrength::Two,
+    CardStrength::Three,
+    CardStrength::Four,
+    CardStrength::Five,
+    CardStrength::Six,
+    CardStrength::Seven,
+    CardStrength::Eight,
+    CardStrength::Nine,
+    CardStrength::Ten,
+    CardStrength::Jack,
+    CardStrength::Queen,
+    CardStrength::King,
+    CardStrength::Ace,
+];
+
+trait CardFilter {
+    fn find_same_card(&self, how_many: usize) -> Option<Vec<Card>>;
+    fn without(&self, strength: CardStrength) -> Vec<Card>;
 }
-impl SameCardFinder for Vec<Card> {
+impl CardFilter for Vec<Card> {
     fn find_same_card(&self, how_many: usize) -> Option<Vec<Card>> {
         if self.len() < how_many {
             return None;
         }
 
-        let mut strengths: Vec<_> = self.iter().map(|c| c.strength).collect();
-        strengths.sort_by(|a, b| b.cmp(a));
+        let mut strengths: Vec<_> = self.iter().map(|card| return card.strength).collect();
+        strengths.sort_by(|left, right| return right.cmp(left));
         strengths.dedup();
 
         for strength in strengths {
-            let cards: Vec<Card> = self
+            let cards: Self = self
                 .iter()
-                .filter(|c| c.strength == strength)
-                .cloned()
+                .filter(|card| return card.strength == strength)
+                .copied()
                 .collect();
             if cards.len() != how_many {
                 continue;
@@ -37,7 +55,15 @@ impl SameCardFinder for Vec<Card> {
             return Some(cards);
         }
 
-        None
+        return None;
+    }
+
+    fn without(&self, strength: CardStrength) -> Vec<Card> {
+        return self
+            .iter()
+            .filter(|card| return card.strength != strength)
+            .copied()
+            .collect();
     }
 }
 
@@ -54,87 +80,76 @@ trait HandFinder {
 }
 impl HandFinder for Vec<Card> {
     fn find_high_card(&self) -> Option<HighCard> {
-        Some(HighCard {
-            card: self.iter().max_by_key(|c| c.strength).cloned()?,
-        })
+        return self
+            .iter()
+            .max_by_key(|card| return card.strength)
+            .map(|card| return HighCard { card: *card });
     }
 
     fn find_pair(&self) -> Option<Pair> {
-        let pair = self.find_same_card(2)?;
-        let card0 = pair.get(0)?;
-        let card1 = pair.get(1)?;
-        let kicker = self
-            .iter()
-            .filter(|c| c.strength != card0.strength)
-            .cloned()
-            .collect::<Vec<Card>>()
-            .find_high_card()?;
+        let cards = match self.find_same_card(2).as_deref() {
+            Some(&[first, second]) => (first, second),
+            None | Some(_) => return None,
+        };
+        let kicker = match self.without(cards.0.strength).find_high_card() {
+            None => return None,
+            Some(high_card) => high_card.card,
+        };
 
-        Some(Pair {
-            cards: (*card0, *card1),
-            kicker: kicker.card,
-        })
+        return Some(Pair { cards, kicker });
     }
 
     fn find_two_pair(&self) -> Option<TwoPair> {
-        let first_highest_pair = self.find_pair()?;
-        let card0 = first_highest_pair.cards.0;
-        let card1 = first_highest_pair.cards.1;
+        let first = match self.find_pair() {
+            None => return None,
+            Some(highest) => highest.cards,
+        };
+        let second = match self.without(first.0.strength).find_pair() {
+            None => return None,
+            Some(second_highest) => second_highest,
+        };
 
-        let second_highest_pair = self
-            .iter()
-            .filter(|c| c.strength != card0.strength)
-            .cloned()
-            .collect::<Vec<Card>>()
-            .find_pair()?;
-        let card2 = second_highest_pair.cards.0;
-        let card3 = second_highest_pair.cards.1;
-
-        Some(TwoPair {
-            first: (card0, card1),
-            second: (card2, card3),
-            kicker: second_highest_pair.kicker,
-        })
+        return Some(TwoPair {
+            first,
+            kicker: second.kicker,
+            second: second.cards,
+        });
     }
 
     fn find_three_of_a_kind(&self) -> Option<ThreeOfAKind> {
-        let three_of_a_kind = self.find_same_card(3)?;
-        let card0 = three_of_a_kind.get(0)?;
-        let card1 = three_of_a_kind.get(1)?;
-        let card2 = three_of_a_kind.get(2)?;
-        let kicker = self
-            .iter()
-            .filter(|c| c.strength != card0.strength)
-            .cloned()
-            .collect::<Vec<Card>>()
-            .find_high_card()?;
+        let cards = match self.find_same_card(3).as_deref() {
+            Some(&[first, second, third]) => (first, second, third),
+            None | Some(_) => return None,
+        };
+        let kicker = match self.without(cards.0.strength).find_high_card() {
+            None => return None,
+            Some(high_card) => high_card.card,
+        };
 
-        Some(ThreeOfAKind {
-            cards: (*card0, *card1, *card2),
-            kicker: kicker.card,
-        })
+        return Some(ThreeOfAKind { cards, kicker });
     }
 
     fn find_straight(&self) -> Option<Straight> {
         let mut sorted_cards = self.clone();
-        sorted_cards.sort_by_key(|c| c.strength);
-        let mut strengths: Vec<_> = sorted_cards.iter().map(|c| c.strength).collect();
+        sorted_cards.sort_by_key(|card| return card.strength);
+        let mut strengths: Vec<_> = sorted_cards
+            .iter()
+            .map(|card| return card.strength)
+            .collect();
         strengths.dedup();
 
         if strengths.len() != 5 {
             return None;
         }
+        let (first, second, third, fourth, fifth) = match sorted_cards.as_slice() {
+            &[first, second, third, fourth, fifth, ..] => (first, second, third, fourth, fifth),
+            _ => return None,
+        };
 
         // Regular straight: five consecutive ranks
-        if *strengths.last()? as u8 - *strengths.first()? as u8 == 4 {
+        if STRENGTHS.windows(5).any(|ranks| return ranks == strengths) {
             return Some(Straight {
-                cards: (
-                    sorted_cards[0],
-                    sorted_cards[1],
-                    sorted_cards[2],
-                    sorted_cards[3],
-                    sorted_cards[4],
-                ),
+                cards: (first, second, third, fourth, fifth),
             });
         }
 
@@ -148,89 +163,78 @@ impl HandFinder for Vec<Card> {
         ];
         if strengths == ace_low {
             return Some(Straight {
-                cards: (
-                    sorted_cards[4], // ace is the last card
-                    sorted_cards[0],
-                    sorted_cards[1],
-                    sorted_cards[2],
-                    sorted_cards[3],
-                ),
+                // ace is the last card
+                cards: (fifth, first, second, third, fourth),
             });
         }
 
-        None
+        return None;
     }
 
     fn find_flush(&self) -> Option<Flush> {
-        let first_card = self.first()?;
-        let cards = self
+        let suit = match self.first() {
+            None => return None,
+            Some(card) => card.suit,
+        };
+        let same_suit: Self = self
             .iter()
-            .filter(|c| c.suit == first_card.suit)
-            .cloned()
-            .collect::<Vec<Card>>();
-        if cards.len() != 5 {
-            return None;
+            .filter(|card| return card.suit == suit)
+            .copied()
+            .collect();
+
+        match same_suit.as_slice() {
+            &[first, second, third, fourth, fifth] => {
+                return Some(Flush {
+                    cards: (first, second, third, fourth, fifth),
+                });
+            }
+            _ => return None,
         }
-
-        let card1 = cards.get(1)?;
-        let card2 = cards.get(2)?;
-        let card3 = cards.get(3)?;
-        let card4 = cards.get(4)?;
-
-        Some(Flush {
-            cards: (*first_card, *card1, *card2, *card3, *card4),
-        })
     }
 
     fn find_full_house(&self) -> Option<FullHouse> {
-        let three_of_a_kind = self.find_three_of_a_kind()?;
-        let pair = self
-            .iter()
-            .filter(|c| c.strength != three_of_a_kind.cards.0.strength)
-            .cloned()
-            .collect::<Vec<Card>>()
-            .find_same_card(2)?;
+        let first = match self.find_three_of_a_kind() {
+            None => return None,
+            Some(three_of_a_kind) => three_of_a_kind.cards,
+        };
+        let pair = self.without(first.0.strength).find_same_card(2);
 
-        let card0 = three_of_a_kind.cards.0;
-        let card1 = three_of_a_kind.cards.1;
-        let card2 = three_of_a_kind.cards.2;
-
-        let card3 = pair.get(0)?;
-        let card4 = pair.get(1)?;
-
-        Some(FullHouse {
-            first: (card0, card1, card2),
-            second: (*card3, *card4),
-        })
+        match pair.as_deref() {
+            Some(&[fourth, fifth]) => {
+                return Some(FullHouse {
+                    first,
+                    second: (fourth, fifth),
+                });
+            }
+            None | Some(_) => return None,
+        }
     }
 
     fn find_four_of_a_kind(&self) -> Option<FourOfAKind> {
-        let four_of_a_kind = self.find_same_card(4)?;
-        let card0 = four_of_a_kind.get(0)?;
-        let card1 = four_of_a_kind.get(1)?;
-        let card2 = four_of_a_kind.get(2)?;
-        let card3 = four_of_a_kind.get(3)?;
+        let cards = match self.find_same_card(4).as_deref() {
+            Some(&[first, second, third, fourth]) => (first, second, third, fourth),
+            None | Some(_) => return None,
+        };
+        let kicker = match self.without(cards.0.strength).find_high_card() {
+            None => return None,
+            Some(high_card) => high_card.card,
+        };
 
-        let kicker = self
-            .iter()
-            .filter(|c| c.strength != card0.strength)
-            .cloned()
-            .collect::<Vec<Card>>()
-            .find_high_card()?;
-
-        Some(FourOfAKind {
-            cards: (*card0, *card1, *card2, *card3),
-            kicker: kicker.card,
-        })
+        return Some(FourOfAKind { cards, kicker });
     }
 
     fn find_straight_flush(&self) -> Option<StraightFlush> {
-        let straight = self.find_straight()?;
-        self.find_flush()?;
+        let straight = match self.find_straight() {
+            None => return None,
+            Some(straight) => straight,
+        };
+        if self.find_flush().is_none() {
+            return None;
+        }
 
-        Some(StraightFlush {
+        return Some(StraightFlush {
             cards: straight.cards,
-        })
+        });
     }
 }
 
@@ -239,16 +243,17 @@ pub trait Solver {
 }
 impl Solver for Vec<Card> {
     fn solve(&self) -> Option<HandEnum> {
-        self.find_straight_flush()
-            .map(HandEnum::StraightFlushEnum)
-            .or_else(|| self.find_four_of_a_kind().map(HandEnum::FourOfAKindEnum))
-            .or_else(|| self.find_full_house().map(HandEnum::FullHouseEnum))
-            .or_else(|| self.find_flush().map(HandEnum::FlushEnum))
-            .or_else(|| self.find_straight().map(HandEnum::StraightEnum))
-            .or_else(|| self.find_three_of_a_kind().map(HandEnum::ThreeOfAKindEnum))
-            .or_else(|| self.find_two_pair().map(HandEnum::TwoPairEnum))
-            .or_else(|| self.find_pair().map(HandEnum::PairEnum))
-            .or_else(|| self.find_high_card().map(HandEnum::HighCardEnum))
+        return self
+            .find_straight_flush()
+            .map(HandEnum::StraightFlush)
+            .or_else(|| return self.find_four_of_a_kind().map(HandEnum::FourOfAKind))
+            .or_else(|| return self.find_full_house().map(HandEnum::FullHouse))
+            .or_else(|| return self.find_flush().map(HandEnum::Flush))
+            .or_else(|| return self.find_straight().map(HandEnum::Straight))
+            .or_else(|| return self.find_three_of_a_kind().map(HandEnum::ThreeOfAKind))
+            .or_else(|| return self.find_two_pair().map(HandEnum::TwoPair))
+            .or_else(|| return self.find_pair().map(HandEnum::Pair))
+            .or_else(|| return self.find_high_card().map(HandEnum::HighCard));
     }
 }
 
@@ -279,38 +284,38 @@ mod tests {
     use rstest::rstest;
 
     #[test]
-    fn test_find_high_card() {
+    fn find_high_card() {
         let actual = HandFinder::find_high_card(&fixture_high_card());
         let expected = Some(fixture_high_card_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_pair() {
+    fn find_pair() {
         let actual = HandFinder::find_pair(&fixture_pair());
         let expected = Some(fixture_pair_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_two_pair() {
+    fn find_two_pair() {
         let actual = HandFinder::find_two_pair(&fixture_two_pair());
         let expected = Some(fixture_two_pair_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_three_of_a_kind() {
+    fn find_three_of_a_kind() {
         let actual = HandFinder::find_three_of_a_kind(&fixture_three_of_a_kind());
         let expected = Some(fixture_three_of_a_kind_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_straight() {
+    fn find_straight() {
         let actual = HandFinder::find_straight(&fixture_straight());
         let expected = Some(fixture_straight_result());
         assert_eq!(actual, expected);
     }
 
     #[test]
-    fn test_find_ace_low_straight() {
+    fn find_ace_low_straight() {
         use crate::cards::{Card, CardStrength, CardSuit};
         let cards = vec![
             Card {
@@ -343,56 +348,50 @@ mod tests {
         assert_eq!(straight.cards.4.strength, CardStrength::Five);
     }
     #[test]
-    fn test_find_flush() {
+    fn find_flush() {
         let actual = HandFinder::find_flush(&fixture_flush());
         let expected = Some(fixture_flush_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_full_house() {
+    fn find_full_house() {
         let actual = HandFinder::find_full_house(&fixture_full_house());
         let expected = Some(fixture_full_house_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_four_of_a_kind() {
+    fn find_four_of_a_kind() {
         let actual = HandFinder::find_four_of_a_kind(&fixture_four_of_a_kind());
         let expected = Some(fixture_four_of_a_kind_result());
         assert_eq!(actual, expected);
     }
     #[test]
-    fn test_find_straight_flush() {
+    fn find_straight_flush() {
         let actual = HandFinder::find_straight_flush(&fixture_straight_flush());
         let expected = Some(fixture_straight_flush_result());
         assert_eq!(actual, expected);
     }
 
     #[rstest]
-    #[case(
-        fixture_high_card(),
-        HandEnum::HighCardEnum(fixture_high_card_result())
-    )]
-    #[case(fixture_pair(), HandEnum::PairEnum(fixture_pair_result()))]
-    #[case(fixture_two_pair(), HandEnum::TwoPairEnum(fixture_two_pair_result()))]
+    #[case(fixture_high_card(), HandEnum::HighCard(fixture_high_card_result()))]
+    #[case(fixture_pair(), HandEnum::Pair(fixture_pair_result()))]
+    #[case(fixture_two_pair(), HandEnum::TwoPair(fixture_two_pair_result()))]
     #[case(
         fixture_three_of_a_kind(),
-        HandEnum::ThreeOfAKindEnum(fixture_three_of_a_kind_result())
+        HandEnum::ThreeOfAKind(fixture_three_of_a_kind_result())
     )]
-    #[case(fixture_straight(), HandEnum::StraightEnum(fixture_straight_result()))]
-    #[case(fixture_flush(), HandEnum::FlushEnum(fixture_flush_result()))]
-    #[case(
-        fixture_full_house(),
-        HandEnum::FullHouseEnum(fixture_full_house_result())
-    )]
+    #[case(fixture_straight(), HandEnum::Straight(fixture_straight_result()))]
+    #[case(fixture_flush(), HandEnum::Flush(fixture_flush_result()))]
+    #[case(fixture_full_house(), HandEnum::FullHouse(fixture_full_house_result()))]
     #[case(
         fixture_four_of_a_kind(),
-        HandEnum::FourOfAKindEnum(fixture_four_of_a_kind_result())
+        HandEnum::FourOfAKind(fixture_four_of_a_kind_result())
     )]
     #[case(
         fixture_straight_flush(),
-        HandEnum::StraightFlushEnum(fixture_straight_flush_result())
+        HandEnum::StraightFlush(fixture_straight_flush_result())
     )]
-    fn test_solver(#[case] input: Vec<Card>, #[case] expected: HandEnum) {
+    fn solver(#[case] input: Vec<Card>, #[case] expected: HandEnum) {
         let actual = Solver::solve(&input);
         let expected = Some(expected);
         assert_eq!(actual, expected);

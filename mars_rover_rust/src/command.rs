@@ -1,5 +1,5 @@
-#[derive(PartialEq, Debug)]
-pub enum Command {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Command {
     MoveBackward,
     MoveForward,
     PivotLeft,
@@ -9,13 +9,13 @@ pub enum Command {
 impl TryFrom<char> for Command {
     type Error = ();
 
-    fn try_from(c: char) -> Result<Self, Self::Error> {
-        match c {
-            'b' => Ok(Command::MoveBackward),
-            'f' => Ok(Command::MoveForward),
-            'l' => Ok(Command::PivotLeft),
-            'r' => Ok(Command::PivotRight),
-            _ => Err(()),
+    fn try_from(value: char) -> Result<Self, Self::Error> {
+        match value {
+            'b' => return Ok(Self::MoveBackward),
+            'f' => return Ok(Self::MoveForward),
+            'l' => return Ok(Self::PivotLeft),
+            'r' => return Ok(Self::PivotRight),
+            _ => return Err(()),
         }
     }
 }
@@ -30,12 +30,11 @@ mod tests {
     #[case('f', Command::MoveForward)]
     #[case('l', Command::PivotLeft)]
     #[case('r', Command::PivotRight)]
-    fn test_try_from(#[case] input: char, #[case] expected: Command) {
+    fn try_from(#[case] input: char, #[case] expected: Command) {
         let command = Command::try_from(input);
         assert!(command.is_ok());
         assert_eq!(command.unwrap(), expected);
 
-        let command = Command::try_from('a');
-        assert!(command.is_err());
+        Command::try_from('a').unwrap_err();
     }
 }

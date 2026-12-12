@@ -5,51 +5,75 @@ mod position;
 mod rover;
 mod servo_command;
 
+use std::io::{self, ErrorKind, Write};
+
 use crate::orientation::Orientation;
 use crate::planet::{Planet, Rock};
 use crate::position::Position;
 use crate::rover::Rover;
 use crate::servo_command::ServoCommand;
 
-fn main() {
+fn explore<W>(output: &mut W) -> io::Result<()>
+where
+    W: Write,
+{
     // init
-    let rover = match Rover::new(
+    let start = match Rover::new(
         Position::new(0, 0, Orientation::North),
         Planet::new((10, 10), vec![Rock::new(1, 1)]),
     ) {
-        Ok(r) => r,
-        Err(e) => return println!("Failed to create rover: {}", e),
+        Err(error) => return writeln!(output, "Failed to create rover: {error}"),
+        Ok(rover) => rover,
     };
-    let servo_command = ServoCommand::from(rover);
+    let servo_command = ServoCommand::from(start);
 
     // command
     let commands = "frfffffff";
     let (rover, collisions) = servo_command.move_rover(commands);
     for message in &collisions {
-        println!("{}", message);
+        if let Err(error) = writeln!(output, "{message}") {
+            return Err(error);
+        }
     }
 
-    // Print the planet map with the rover's position represented by "R", rocks by "X", and empty spaces by ".".
+    return print_map(output, &rover);
+}
+
+fn main() -> io::Result<()> {
+    match explore(&mut io::stdout().lock()) {
+        // The reader closed the pipe: it needs no more lines.
+        Err(error) if error.kind() == ErrorKind::BrokenPipe => return Ok(()),
+        result => return result,
+    }
+}
+
+/// Prints the planet map: "R" is the rover, "X" is a rock and "." is an empty space.
+fn print_map<W>(output: &mut W, rover: &Rover) -> io::Result<()>
+where
+    W: Write,
+{
     let planet = rover.get_planet();
     let (size_x, size_y) = planet.get_size();
-    let rocks = planet.get_rocks();
+    let position = rover.get_position();
 
-    let rover_x = rover.get_position().x;
-    let rover_y = rover.get_position().y;
-
-    println!("Planet map:");
-    for y in (0..size_y).rev() {
-        for x in 0..size_x {
-            if x == rover_x && y == rover_y {
-                print!("R");
-                continue;
-            }
-            if rocks.contains(&Rock::new(x, y)) {
-                print!("X");
-                continue;
-            }
-            print!(".");
-        }
-        println!();
+    if let Err(error) = writeln!(output, "Planet map:") {
+        return Err(error);
     }
+    for y in (0..size_y).rev() {
+        let line: String = (0..size_x)
+            .map(|x| {
+                if x == position.x && y == position.y {
+                    return 'R';
+                }
+                if planet.get_rocks().contains(&Rock::new(x, y)) {
+                    return 'X';
+                }
+                return '.';
+            })
+            .collect();
+        if let Err(error) = writeln!(output, "{line}") {
+            return Err(error);
+        }
+    }
+    return Ok(());
 }
