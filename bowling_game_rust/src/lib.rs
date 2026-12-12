@@ -34,14 +34,18 @@ impl Game {
     }
 
     /// # Errors
-    /// Fails when the game is complete.
+    /// Fails when the game is complete, or when fewer pins are standing.
     pub fn roll(&mut self, value: u16) -> Result<(), &'static str> {
-        if self.frame_10_state().accepts_next() {
-            self.rolls.push(value);
-            return Ok(());
+        let frame = self.frame_10_state();
+        if !frame.accepts_next() {
+            return Err("You cannot play too much!");
+        }
+        if value > frame.standing_pins() {
+            return Err("You cannot knock down more pins than there are!");
         }
 
-        return Err("You cannot play too much!");
+        self.rolls.push(value);
+        return Ok(());
     }
 
     fn frame_10_state(&self) -> Frame10<'_> {
@@ -49,7 +53,7 @@ impl Game {
         for _ in 1..MAX_TRIES {
             match rolls {
                 [ALL_PINS, rest @ ..] | [_, _, rest @ ..] => rolls = rest,
-                [] | [_] => return Frame10::NotReached,
+                [] | [_] => return Frame10::NotReached(rolls),
             }
         }
         return Frame10::InProgress(rolls);
@@ -58,17 +62,30 @@ impl Game {
 
 enum Frame10<'rolls> {
     InProgress(&'rolls [u16]),
-    NotReached,
+    /// The rolls of the current frame.
+    NotReached(&'rolls [u16]),
 }
 
 impl Frame10<'_> {
     const fn accepts_next(&self) -> bool {
         match self {
-            Self::InProgress([] | [_]) | Self::NotReached => return true,
+            Self::InProgress([] | [_]) | Self::NotReached(_) => return true,
             Self::InProgress([first, second]) => {
                 return *first == ALL_PINS || is_spare(*first, *second);
             }
             Self::InProgress(_) => return false,
+        }
+    }
+
+    /// The pins of the next roll. A strike or a spare in the tenth frame gives ten new pins.
+    const fn standing_pins(&self) -> u16 {
+        match self {
+            Self::InProgress([ALL_PINS, first] | [first]) | Self::NotReached([first])
+                if *first < ALL_PINS =>
+            {
+                return ALL_PINS.saturating_sub(*first);
+            }
+            Self::InProgress(_) | Self::NotReached(_) => return ALL_PINS,
         }
     }
 }
@@ -80,6 +97,59 @@ const fn is_spare(first: u16, second: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::Game;
+
+    #[test]
+    fn classic_score() {
+        let mut game = Game::new();
+        for _ in 1_u8..=20 {
+            game.roll(1).unwrap();
+        }
+        assert_eq!(game.get_score(), 20);
+    }
+
+    #[test]
+    fn impossible_rolls_are_refused() {
+        let mut game = Game::new();
+        assert!(game.roll(11).is_err());
+        game.roll(5).unwrap();
+        assert!(game.roll(6).is_err());
+        game.roll(5).unwrap();
+        assert_eq!(game.rolls, [5, 5]);
+    }
+
+    #[test]
+    fn impossible_rolls_are_refused_at_last() {
+        let mut game = Game::new();
+        for _ in 1_u8..=18 {
+            game.roll(0).unwrap();
+        }
+        game.roll(10).unwrap();
+        game.roll(3).unwrap();
+        assert!(game.roll(8).is_err());
+        game.roll(7).unwrap();
+        assert_eq!(game.get_score(), 20);
+    }
+
+    #[test]
+    fn max_score() {
+        let mut game = Game::new();
+        for _ in 1_u8..=10 {
+            game.roll(10).unwrap();
+        }
+        game.roll(10).unwrap();
+        game.roll(10).unwrap();
+
+        assert_eq!(game.get_score(), 300);
+    }
+
+    #[test]
+    fn null_score() {
+        let mut game = Game::new();
+        for _ in 1_u8..=20 {
+            game.roll(0).unwrap();
+        }
+        assert_eq!(game.get_score(), 0);
+    }
 
     #[test]
     fn number_of_frames_20() {
@@ -128,24 +198,6 @@ mod tests {
     }
 
     #[test]
-    fn null_score() {
-        let mut game = Game::new();
-        for _ in 1_u8..=20 {
-            game.roll(0).unwrap();
-        }
-        assert_eq!(game.get_score(), 0);
-    }
-
-    #[test]
-    fn classic_score() {
-        let mut game = Game::new();
-        for _ in 1_u8..=20 {
-            game.roll(1).unwrap();
-        }
-        assert_eq!(game.get_score(), 20);
-    }
-
-    #[test]
     fn spare_score() {
         let mut game = Game::new();
         game.roll(5).unwrap();
@@ -188,17 +240,5 @@ mod tests {
         game.roll(3).unwrap();
 
         assert_eq!(game.get_score(), 16);
-    }
-
-    #[test]
-    fn max_score() {
-        let mut game = Game::new();
-        for _ in 1_u8..=10 {
-            game.roll(10).unwrap();
-        }
-        game.roll(10).unwrap();
-        game.roll(10).unwrap();
-
-        assert_eq!(game.get_score(), 300);
     }
 }

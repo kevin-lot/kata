@@ -20,7 +20,7 @@ fn print_numbers<W>(output: &mut W) -> io::Result<()>
 where
     W: Write,
 {
-    for number in 0_i32..=100_i32 {
+    for number in 1_i32..=100_i32 {
         let text = match (is_fizz(number), is_buzz(number)) {
             (true, true) => "FizzBuzz".to_owned(),
             (true, false) => "Fizz".to_owned(),
@@ -32,4 +32,21 @@ where
         }
     }
     return Ok(());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::print_numbers;
+
+    #[test]
+    fn numbers_from_1_to_100() {
+        let mut output = Vec::new();
+        print_numbers(&mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 100);
+        assert_eq!(lines[..5], ["1", "2", "Fizz", "4", "Buzz"]);
+        assert_eq!(lines[14], "FizzBuzz");
+        assert_eq!(lines[99], "Buzz");
+    }
 }

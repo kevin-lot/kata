@@ -29,11 +29,11 @@ where
 
     // command
     let commands = "frfffffff";
-    let (rover, collisions) = servo_command.move_rover(commands);
-    for message in &collisions {
-        if let Err(error) = writeln!(output, "{message}") {
-            return Err(error);
-        }
+    let (rover, obstacle) = servo_command.move_rover(commands);
+    if let Some(message) = obstacle
+        && let Err(error) = writeln!(output, "{message}")
+    {
+        return Err(error);
     }
 
     return print_map(output, &rover);

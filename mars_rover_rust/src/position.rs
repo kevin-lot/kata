@@ -105,6 +105,23 @@ mod tests {
     }
 
     #[rstest]
+    #[case(Orientation::East, (9, 0), (0, 0))]
+    #[case(Orientation::North, (0, 4), (0, 0))]
+    #[case(Orientation::South, (0, 0), (0, 4))]
+    #[case(Orientation::West, (0, 0), (9, 0))]
+    fn moves_wrap_at_the_edges(
+        #[case] orientation: Orientation,
+        #[case] edge: (usize, usize),
+        #[case] opposite: (usize, usize),
+    ) {
+        let forward = Position::new(edge.0, edge.1, orientation).move_forward(9, 4);
+        assert_eq!((forward.x, forward.y), opposite);
+
+        let backward = Position::new(opposite.0, opposite.1, orientation).move_backward(9, 4);
+        assert_eq!((backward.x, backward.y), edge);
+    }
+
+    #[rstest]
     #[case(Orientation::North, Orientation::West)]
     #[case(Orientation::West, Orientation::South)]
     #[case(Orientation::South, Orientation::East)]
