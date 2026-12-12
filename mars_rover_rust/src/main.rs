@@ -30,10 +30,12 @@ where
     // command
     let commands = "frfffffff";
     let (rover, obstacle) = servo_command.move_rover(commands);
-    if let Some(message) = obstacle
-        && let Err(error) = writeln!(output, "{message}")
-    {
-        return Err(error);
+    match obstacle {
+        None => {}
+        Some(message) => match writeln!(output, "{message}") {
+            Err(error) => return Err(error),
+            Ok(()) => {}
+        },
     }
 
     return print_map(output, &rover);
@@ -56,8 +58,9 @@ where
     let (size_x, size_y) = planet.get_size();
     let position = rover.get_position();
 
-    if let Err(error) = writeln!(output, "Planet map:") {
-        return Err(error);
+    match writeln!(output, "Planet map:") {
+        Err(error) => return Err(error),
+        Ok(()) => {}
     }
     for y in (0..size_y).rev() {
         let line: String = (0..size_x)
@@ -71,8 +74,9 @@ where
                 return '.';
             })
             .collect();
-        if let Err(error) = writeln!(output, "{line}") {
-            return Err(error);
+        match writeln!(output, "{line}") {
+            Err(error) => return Err(error),
+            Ok(()) => {}
         }
     }
     return Ok(());

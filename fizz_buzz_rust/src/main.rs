@@ -27,8 +27,9 @@ where
             (false, true) => "Buzz".to_owned(),
             (false, false) => number.to_string(),
         };
-        if let Err(error) = writeln!(output, "{text}") {
-            return Err(error);
+        match writeln!(output, "{text}") {
+            Err(error) => return Err(error),
+            Ok(()) => {}
         }
     }
     return Ok(());
