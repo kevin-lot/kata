@@ -1,27 +1,27 @@
-#[derive(Debug, Clone, PartialEq)]
-pub struct Rock {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Rock {
     pub x: usize,
     pub y: usize,
 }
 impl Rock {
-    pub fn new(x: usize, y: usize) -> Self {
-        Self { x, y }
+    pub(crate) const fn new(x: usize, y: usize) -> Self {
+        return Self { x, y };
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct Planet {
+pub(crate) struct Planet {
     size: (usize, usize),
     rocks: Vec<Rock>,
 }
 impl Planet {
-    pub fn new(size: (usize, usize), rocks: Vec<Rock>) -> Self {
-        Self { size, rocks }
+    pub(crate) const fn new(size: (usize, usize), rocks: Vec<Rock>) -> Self {
+        return Self { size, rocks };
     }
-    pub fn get_rocks(&self) -> &[Rock] {
-        &self.rocks
+    pub(crate) fn get_rocks(&self) -> &[Rock] {
+        return &self.rocks;
     }
-    pub fn get_size(&self) -> (usize, usize) {
-        self.size
+    pub(crate) const fn get_size(&self) -> (usize, usize) {
+        return self.size;
     }
 }

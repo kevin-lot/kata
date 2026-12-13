@@ -1,63 +1,72 @@
 use crate::orientation::Orientation;
 
 #[derive(Debug, Copy, Clone)]
-pub struct Position {
+pub(crate) struct Position {
     pub x: usize,
     pub y: usize,
     pub orientation: Orientation,
 }
 impl Position {
-    pub fn new(x: usize, y: usize, orientation: Orientation) -> Self {
-        Self { x, y, orientation }
+    pub(crate) const fn new(x: usize, y: usize, orientation: Orientation) -> Self {
+        return Self { x, y, orientation };
     }
 
-    fn wrap(value: usize, delta: isize, limit: usize) -> usize {
-        let size = (limit + 1) as isize;
-        (((value as isize + delta) % size + size) % size) as usize
-    }
-
-    pub fn move_backward(self, limit_x: usize, limit_y: usize) -> Self {
+    pub(crate) const fn move_backward(self, limit_x: usize, limit_y: usize) -> Self {
         let (x, y) = match self.orientation {
-            Orientation::East => (Self::wrap(self.x, -1, limit_x), self.y),
-            Orientation::North => (self.x, Self::wrap(self.y, -1, limit_y)),
-            Orientation::South => (self.x, Self::wrap(self.y, 1, limit_y)),
-            Orientation::West => (Self::wrap(self.x, 1, limit_x), self.y),
+            Orientation::East => (Self::decrement(self.x, limit_x), self.y),
+            Orientation::North => (self.x, Self::decrement(self.y, limit_y)),
+            Orientation::South => (self.x, Self::increment(self.y, limit_y)),
+            Orientation::West => (Self::increment(self.x, limit_x), self.y),
         };
 
-        Self {
+        return Self {
             x,
             y,
             orientation: self.orientation,
-        }
+        };
     }
 
-    pub fn move_forward(self, limit_x: usize, limit_y: usize) -> Self {
+    pub(crate) const fn move_forward(self, limit_x: usize, limit_y: usize) -> Self {
         let (x, y) = match self.orientation {
-            Orientation::East => (Self::wrap(self.x, 1, limit_x), self.y),
-            Orientation::North => (self.x, Self::wrap(self.y, 1, limit_y)),
-            Orientation::South => (self.x, Self::wrap(self.y, -1, limit_y)),
-            Orientation::West => (Self::wrap(self.x, -1, limit_x), self.y),
+            Orientation::East => (Self::increment(self.x, limit_x), self.y),
+            Orientation::North => (self.x, Self::increment(self.y, limit_y)),
+            Orientation::South => (self.x, Self::decrement(self.y, limit_y)),
+            Orientation::West => (Self::decrement(self.x, limit_x), self.y),
         };
 
-        Self {
+        return Self {
             x,
             y,
             orientation: self.orientation,
-        }
+        };
     }
 
-    pub fn pivot_left(self) -> Self {
-        Self {
+    pub(crate) const fn pivot_left(self) -> Self {
+        return Self {
             orientation: self.orientation.pivot_left(),
             ..self
+        };
+    }
+
+    pub(crate) const fn pivot_right(self) -> Self {
+        return Self {
+            orientation: self.orientation.pivot_right(),
+            ..self
+        };
+    }
+
+    const fn decrement(value: usize, limit: usize) -> usize {
+        match value.checked_sub(1) {
+            None => return limit,
+            Some(previous) => return previous,
         }
     }
 
-    pub fn pivot_right(self) -> Self {
-        Self {
-            orientation: self.orientation.pivot_right(),
-            ..self
+    const fn increment(value: usize, limit: usize) -> usize {
+        if value >= limit {
+            return 0;
         }
+        return value.saturating_add(1);
     }
 }
 
@@ -72,10 +81,7 @@ mod tests {
     #[case(Orientation::West, (6, 5, Orientation::West))]
     #[case(Orientation::South, (5, 6, Orientation::South))]
     #[case(Orientation::East, (4, 5, Orientation::East))]
-    fn test_move_backward(
-        #[case] input: Orientation,
-        #[case] expected: (usize, usize, Orientation),
-    ) {
+    fn move_backward(#[case] input: Orientation, #[case] expected: (usize, usize, Orientation)) {
         let position = Position::new(5, 5, input);
 
         let new_position = position.move_backward(100, 100);
@@ -89,10 +95,7 @@ mod tests {
     #[case(Orientation::West, (4, 5, Orientation::West))]
     #[case(Orientation::South, (5, 4, Orientation::South))]
     #[case(Orientation::East, (6, 5, Orientation::East))]
-    fn test_move_forward(
-        #[case] input: Orientation,
-        #[case] expected: (usize, usize, Orientation),
-    ) {
+    fn move_forward(#[case] input: Orientation, #[case] expected: (usize, usize, Orientation)) {
         let position = Position::new(5, 5, input);
 
         let new_position = position.move_forward(100, 100);
@@ -102,11 +105,28 @@ mod tests {
     }
 
     #[rstest]
+    #[case(Orientation::East, (9, 0), (0, 0))]
+    #[case(Orientation::North, (0, 4), (0, 0))]
+    #[case(Orientation::South, (0, 0), (0, 4))]
+    #[case(Orientation::West, (0, 0), (9, 0))]
+    fn moves_wrap_at_the_edges(
+        #[case] orientation: Orientation,
+        #[case] edge: (usize, usize),
+        #[case] opposite: (usize, usize),
+    ) {
+        let forward = Position::new(edge.0, edge.1, orientation).move_forward(9, 4);
+        assert_eq!((forward.x, forward.y), opposite);
+
+        let backward = Position::new(opposite.0, opposite.1, orientation).move_backward(9, 4);
+        assert_eq!((backward.x, backward.y), edge);
+    }
+
+    #[rstest]
     #[case(Orientation::North, Orientation::West)]
     #[case(Orientation::West, Orientation::South)]
     #[case(Orientation::South, Orientation::East)]
     #[case(Orientation::East, Orientation::North)]
-    fn test_pivot_left(#[case] input: Orientation, #[case] expected: Orientation) {
+    fn pivot_left(#[case] input: Orientation, #[case] expected: Orientation) {
         let position = Position::new(5, 5, input);
 
         let new_position = position.pivot_left();
@@ -120,7 +140,7 @@ mod tests {
     #[case(Orientation::West, Orientation::North)]
     #[case(Orientation::South, Orientation::West)]
     #[case(Orientation::East, Orientation::South)]
-    fn test_pivot_right(#[case] input: Orientation, #[case] expected: Orientation) {
+    fn pivot_right(#[case] input: Orientation, #[case] expected: Orientation) {
         let position = Position::new(5, 5, input);
 
         let new_position = position.pivot_right();

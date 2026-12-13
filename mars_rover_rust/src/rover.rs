@@ -3,15 +3,15 @@ use crate::planet::Planet;
 use crate::planet::Rock;
 use crate::position::Position;
 
-pub type CollisionError = (Rover, String);
+pub(crate) type CollisionError = (Rover, String);
 
 #[derive(Debug, Clone)]
-pub struct Rover {
+pub(crate) struct Rover {
     position: Position,
     planet: Planet,
 }
 impl Rover {
-    pub fn new(position: Position, planet: Planet) -> Result<Self, String> {
+    pub(crate) fn new(position: Position, planet: Planet) -> Result<Self, String> {
         let rover = Self { position, planet };
 
         if !rover.valid_position() {
@@ -19,53 +19,61 @@ impl Rover {
         }
 
         match rover.check_collision() {
-            Ok(r) => Ok(r),
-            Err(_) => Err(String::from("rover crashes directly on a rock")),
+            Err(_) => return Err(String::from("rover crashes directly on a rock")),
+            Ok(valid) => return Ok(valid),
         }
     }
 
-    pub fn apply(self, command: Command) -> Self {
-        let limit_x = self.planet.get_size().0 - 1;
-        let limit_y = self.planet.get_size().1 - 1;
+    pub(crate) fn apply(self, command: Command) -> Self {
+        let limit_x = self.planet.get_size().0.saturating_sub(1);
+        let limit_y = self.planet.get_size().1.saturating_sub(1);
         match command {
-            Command::MoveBackward => Rover {
-                position: self.position.move_backward(limit_x, limit_y),
-                planet: self.planet,
-            },
-            Command::MoveForward => Rover {
-                position: self.position.move_forward(limit_x, limit_y),
-                planet: self.planet,
-            },
-            Command::PivotLeft => Rover {
-                position: self.position.pivot_left(),
-                planet: self.planet,
-            },
-            Command::PivotRight => Rover {
-                position: self.position.pivot_right(),
-                planet: self.planet,
-            },
+            Command::MoveBackward => {
+                return Self {
+                    position: self.position.move_backward(limit_x, limit_y),
+                    planet: self.planet,
+                };
+            }
+            Command::MoveForward => {
+                return Self {
+                    position: self.position.move_forward(limit_x, limit_y),
+                    planet: self.planet,
+                };
+            }
+            Command::PivotLeft => {
+                return Self {
+                    position: self.position.pivot_left(),
+                    planet: self.planet,
+                };
+            }
+            Command::PivotRight => {
+                return Self {
+                    position: self.position.pivot_right(),
+                    planet: self.planet,
+                };
+            }
         }
     }
 
-    pub fn check_collision(self) -> Result<Self, CollisionError> {
+    pub(crate) fn check_collision(self) -> Result<Self, CollisionError> {
         let virtual_rock = Rock::new(self.position.x, self.position.y);
         if self.planet.get_rocks().contains(&virtual_rock) {
-            Err((self, String::from("collision with rock")))
-        } else {
-            Ok(self)
+            return Err((self, String::from("collision with rock")));
         }
+        return Ok(self);
     }
 
-    pub fn get_planet(&self) -> Planet {
-        self.planet.clone()
+    pub(crate) fn get_planet(&self) -> Planet {
+        return self.planet.clone();
     }
 
-    pub fn get_position(&self) -> Position {
-        self.position
+    pub(crate) const fn get_position(&self) -> Position {
+        return self.position;
     }
 
-    fn valid_position(&self) -> bool {
-        self.position.x < self.planet.get_size().0 && self.position.y < self.planet.get_size().1
+    const fn valid_position(&self) -> bool {
+        return self.position.x < self.planet.get_size().0
+            && self.position.y < self.planet.get_size().1;
     }
 }
 
@@ -77,30 +85,30 @@ mod tests {
     use rstest::rstest;
 
     #[test]
-    fn test_new() {
-        let rover = Rover::new(
+    fn new() {
+        let beyond_x = Rover::new(
             Position::new(20, 0, Orientation::North),
             Planet::new((10, 10), vec![]),
         );
-        assert!(rover.is_err());
+        beyond_x.unwrap_err();
 
-        let rover = Rover::new(
+        let beyond_y = Rover::new(
             Position::new(0, 20, Orientation::North),
             Planet::new((10, 10), vec![]),
         );
-        assert!(rover.is_err());
+        beyond_y.unwrap_err();
 
-        let rover = Rover::new(
+        let on_rock = Rover::new(
             Position::new(5, 5, Orientation::North),
             Planet::new((10, 10), vec![Rock::new(5, 5)]),
         );
-        assert!(rover.is_err());
+        on_rock.unwrap_err();
 
-        let rover = Rover::new(
+        let valid = Rover::new(
             Position::new(5, 5, Orientation::North),
             Planet::new((10, 10), vec![]),
         );
-        assert!(rover.is_ok());
+        valid.unwrap();
     }
 
     #[rstest]
@@ -120,10 +128,7 @@ mod tests {
     #[case((Orientation::East, Command::MoveForward), (6, 5, Orientation::East))]
     #[case((Orientation::East, Command::PivotLeft), (5, 5, Orientation::North))]
     #[case((Orientation::East, Command::PivotRight), (5, 5, Orientation::South))]
-    fn test_apply(
-        #[case] input: (Orientation, Command),
-        #[case] expected: (usize, usize, Orientation),
-    ) {
+    fn apply(#[case] input: (Orientation, Command), #[case] expected: (usize, usize, Orientation)) {
         let rover =
             Rover::new(Position::new(5, 5, input.0), Planet::new((10, 10), vec![])).unwrap();
 
@@ -135,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn test_check_collision() {
+    fn check_collision() {
         use crate::orientation::Orientation;
         use crate::planet::Planet;
         use crate::planet::Rock;
@@ -147,12 +152,12 @@ mod tests {
             Planet::new((5, 5), vec![Rock::new(4, 4), Rock::new(1, 3)]),
         );
         assert!(rover.is_ok());
-        assert!(rover.unwrap().check_collision().is_ok());
+        rover.unwrap().check_collision().unwrap();
 
-        let rover = Rover::new(
+        let on_rock = Rover::new(
             Position::new(1, 3, Orientation::South),
             Planet::new((5, 5), vec![Rock::new(1, 3), Rock::new(4, 4)]),
         );
-        assert!(rover.is_err());
+        on_rock.unwrap_err();
     }
 }

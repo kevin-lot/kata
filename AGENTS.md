@@ -31,6 +31,7 @@ cargo fmt -- --check        # Check formatting
 cargo fmt                   # Auto-fix formatting
 cargo clippy                # Lint
 cargo build                 # Debug build
+mise run check              # Format, lint and tests, as the CI does
 ```
 
 ## Code Style
